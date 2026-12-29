@@ -1,1 +1,1 @@
-https://untiledhandlocomotiongame.onrender.com/ = latest version
+https://untiledhandlocomotiongame.onrender.com = latest version

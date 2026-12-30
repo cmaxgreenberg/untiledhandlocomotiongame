@@ -4,7 +4,7 @@
 <title>Untitled Hand Locomotion Game</title>
 <style>body{margin:0;overflow:hidden;font-family:sans-serif}#ui{position:fixed;top:8px;left:8px;background:#fff;color:#000;padding:8px;border-radius:8px;font-size:13px}button{font-size:16px}</style>
 </head><body>
-<div id="ui"><b>Untitled Hand Locomotion Game</b> v20<br><button id="vr">Enter VR</button> <button id="mic">Turn on mic</button><br><button id="store">Bag gem (B)</button> <button id="take">Take gem (T)</button> <span id="bagmsg"></span><br><br>Computer: Q menu, B bag ore, T take ore, M map, E mod menu, F fly, arrows to turn, drag to look, WASD to move, Space to jump, click buttons, click the rock/ball to throw, click the same spot to get it back</div>
+<div id="ui"><b>Untitled Hand Locomotion Game</b> v21<br><button id="vr">Enter VR</button> <button id="mic">Turn on mic</button><br><button id="store">Bag gem (B)</button> <button id="take">Take gem (T)</button> <span id="bagmsg"></span><br><br>Computer: Q menu, B bag ore, T take ore, M map, E mod menu, F fly, arrows to turn, drag to look, WASD to move, Space to jump, click buttons, click the rock/ball to throw, click the same spot to get it back</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.xr.enabled=true;document.body.appendChild(R.domElement);
@@ -195,7 +195,7 @@ function show(){if(banned&&tab=='ROOM')return screen.set('YOU HAVE BEEN BANNED')
 ['NAME','SETTINGS','ROOM'].forEach((t,i)=>button(t,.9+i*.5,4.35,-2.45,.45,()=>{tab=t;typed='';show()}));
 ['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'].forEach((row,r)=>[...row].forEach((k,i)=>button(k,.64+[0,.05,.14][r]+i*.18,4.1-r*.22,-2.45,.165,()=>{if(typed.length<12)typed+=k;show()})));
 button('DEL',1.0,3.4,-2.45,.35,()=>{typed=typed.slice(0,-1);show()});
-button('ENTER',1.45,3.4,-2.45,.45,()=>{if(tab=='NAME'&&typed){myName=typed;try{localStorage.setItem('name',myName)}catch(e){}}if(tab=='ROOM')room=typed||'PUBLIC';if(tab=='SETTINGS'&&typed=='XSET')unlock();if(tab=='SETTINGS'&&typed=='ZDSS'){addCo();save();list();shops.forEach(f=>f())}typed='';show()});
+button('ENTER',1.45,3.4,-2.45,.45,()=>{if(tab=='NAME'&&typed){myName=typed;try{localStorage.setItem('name',myName)}catch(e){}}if(tab=='ROOM')room=typed||'PUBLIC';if(tab=='SETTINGS'&&typed.length>=6){ownerKey=typed;try{localStorage.setItem('okey',ownerKey)}catch(e){}}typed='';show()});
 button('TURN',1.95,3.4,-2.45,.4,()=>{turn={NONE:'SNAP',SNAP:'SMOOTH',SMOOTH:'NONE'}[turn];tab='SETTINGS';show()});
 show();
 // ---------- COSMETIC WARDROBE + MALL ----------
@@ -221,8 +221,15 @@ Object.values({a:'CAP',b:'BEANIE',c:'TOPHAT',d:'OWNER',e:'SHADES',f:'GLASSES',g:
  const g=make(n,shelves);g.scale.setScalar(1.4);g.position.set(12.8,n=='OWNER'?y-.4:y,z);g.rotation.y=-Math.PI/2});
 function addOwnerItems(){shelves.visible=true;owned=owned.filter(n=>n!='COOWNER');CATS.HEAD=CATS.HEAD.filter(n=>n!='COOWNER');if(equip.TAG=='COOWNER')equip.TAG='';for(const [c,n] of [['ARMS','STICK'],['HEAD','OWNER']]){if(!owned.includes(n))owned.push(n);if(!CATS[c].includes(n))CATS[c].push(n)}}
 function addCo(){if(owned.includes('OWNER'))return;shelves.visible=true;for(const [c,n] of [['ARMS','STICK'],['HEAD','COOWNER']]){if(!owned.includes(n))owned.push(n);if(!CATS[c].includes(n))CATS[c].push(n)}}
-if(owned.includes('OWNER'))addOwnerItems();else if(owned.includes('COOWNER'))addCo();
-function unlock(){addOwnerItems();save();list();shops.forEach(f=>f())}
+owned=owned.filter(n=>!['OWNER','COOWNER','STICK'].includes(n));
+// the server decides who is owner; no codes are stored in this file
+let ownerKey='',role=null;try{ownerKey=localStorage.getItem('okey')||''}catch(e){}
+function applyRole(r){if(r===role)return;role=r;const X=['OWNER','COOWNER','STICK'];
+ owned=owned.filter(n=>!X.includes(n));for(const c in CATS)CATS[c]=CATS[c].filter(n=>!X.includes(n));shelves.visible=false;
+ if(r=='owner')addOwnerItems();if(r=='co')addCo();
+ for(const k in equip)if(X.includes(equip[k])&&!owned.includes(equip[k]))equip[k]='';
+ if(!r){mod.visible=false;ask.visible=false;if(page=='OWNER')page='PLAYERS'}
+ refresh();resetItem();save();list();shops.forEach(f=>f());show();if(menu.visible)draw()}
 function machine(mz){
  box(19.6,1.14,mz,.4,2.27,2.43,0x808080);
  const at=(b,y,dz)=>{b.position.set(19.37,y,mz+dz);b.rotation.y=-Math.PI/2;return b};
@@ -366,7 +373,7 @@ let pick='tag',code='';const modeText=ml('MODES',.07,.17);
 ['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'].forEach((row,r)=>[...row].forEach((k,i)=>mb('MODES',k,-.3825+r*.04+i*.085,-.24-r*.12,.08,()=>{if(code.length<12)code+=k})));
 mb('MODES','DEL',-.21,-.62,.4,()=>code=code.slice(0,-1));mb('MODES','ENTER',.21,-.62,.4,()=>{const was=mode;mode=pick;room=code||'PUBLIC';code='';show();if(was!=mode)setMode()});
 function draw(){modeText.set('GAMEMODES  (now: '+mode+')\nPICK: '+pick+'\nCODE: '+code+'_');ownerTab.visible=owned.includes('STICK');for(const k in pages)pages[k].forEach(o=>o.visible=k==page);
- roomText.set('v20  '+(banned?'YOU HAVE BEEN BANNED\nROOM CODE: NONE':'ROOM CODE: '+room+'\nPLAYERS: '+(peers.size+1)+'/12'+(online?'':' (offline)')));setMic();me.set(muteMe?'UNMUTE ME':'MUTE ME');others.set(muteAll?'UNMUTE ALL':'MUTE OTHERS');
+ roomText.set('v21  '+(banned?'YOU HAVE BEEN BANNED\nROOM CODE: NONE':'ROOM CODE: '+room+'\nPLAYERS: '+(peers.size+1)+'/12'+(online?'':' (offline)')));setMic();me.set(muteMe?'UNMUTE ME':'MUTE ME');others.set(muteAll?'UNMUTE ALL':'MUTE OTHERS');
  listG.clear();listG.visible=page=='PLAYERS'&&who;step(0);
  if(listG.visible)everyone().slice(scroll,scroll+3).forEach((st,i)=>mini(st,listG,-.3,-.4-i*.17,.04,.22,[-1.3,1.2]));
  turnText.set('ARM: '+REACH+'x   TAG: '+(tagOn?meTagged?'YOU ARE IT':'RUN':'OFF')+'   TURN: '+turn+'\nSNAP: '+snapDeg+' degrees\nSMOOTH SPEED: '+smooth+'/100');
@@ -395,7 +402,7 @@ function connect(){if(typeof location=='undefined'||!location.protocol.startsWit
  ws.onopen=()=>{online=true};
  ws.onclose=()=>{online=false;for(const o of peers.values())S.remove(o.g);peers.clear();setTimeout(connect,3000)};
  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.t=='full'){room='PUBLIC';show()}if(m.t=='hit'){if(m.kill){safe=0;hp=0;die()}else{hurt(m.dmg);if(m.from){const p=cam.getWorldPosition(V()),f=m.from||[p.x,0,p.z+1],d=V(p.x-f[0],0,p.z-f[2]).normalize();vel.set(d.x*6,3,d.z*6);for(const h of hands)h.anchor=null}}}if(m.t=='tp'){rig.position.set(...m.pos);vel.set(0,0,0);for(const h of hands)h.anchor=null}if(m.t=='sig')signal(m.from,m.data);if(m.t=='s'){myId=m.you;voice()}if(m.t=='banned')setBanned(true);if(m.t=='kick'){room=m.code;show();if(menu.visible)draw()}
-  if(m.t=='s'){setBanned(false);const o0=[isOwner,banList.length].join();isOwner=m.owner;banList=m.bans||[];if(o0.split(',')[0]!=String(isOwner)){show();}if(mod.visible&&!mod.userData.n!==!peers.size){mod.userData.n=peers.size;paint()}update(m.players);if([isOwner,banList.length].join()!=o0&&menu.visible)draw();const was=[tagOn,meTagged].join();tagOn=m.tag;meTagged=m.ids.includes(m.you);lineMat.color=meTagged?hex([9,1,1]):hex(line);boost=meTagged&&m.first===m.you?1.15:1;if(m.ids.some(i=>!had.has(i)))beep();had=new Set(m.ids);
+  if(m.t=='s'){setBanned(false);applyRole(m.role||'');const o0=[isOwner,banList.length].join();isOwner=m.owner;banList=m.bans||[];if(o0.split(',')[0]!=String(isOwner)){show();}if(mod.visible&&!mod.userData.n!==!peers.size){mod.userData.n=peers.size;paint()}update(m.players);if([isOwner,banList.length].join()!=o0&&menu.visible)draw();const was=[tagOn,meTagged].join();tagOn=m.tag;meTagged=m.ids.includes(m.you);lineMat.color=meTagged?hex([9,1,1]):hex(line);boost=meTagged&&m.first===m.you?1.15:1;if(m.ids.some(i=>!had.has(i)))beep();had=new Set(m.ids);
   for(const [id,o] of peers){const t=m.ids.includes(id);o.marks.forEach(x=>x.visible=t||on['SEE PLAYERS']);o.lm.color=t?hex([9,1,1]):o.col}
   if([tagOn,meTagged].join()!=was&&menu.visible)draw()}}}
 const pack=o=>[...o.getWorldPosition(V()).toArray(),...o.getWorldQuaternion(new THREE.Quaternion()).toArray()].map(v=>Math.round(v*1000)/1000);
@@ -426,7 +433,7 @@ function update(list){const seen=new Set(),before=peers.size;
   const e=new THREE.Euler().setFromQuaternion(o.hd.quaternion,'YXZ');o.to.position.copy(o.hd.position);o.to.position.y-=.4;o.to.rotation.set(0,e.y,0);o.n.position.copy(o.hd.position);o.n.position.y+=.75}catch(err){}}
  for(const [id,o] of peers)if(!seen.has(id)){S.remove(o.g);peers.delete(id)}
  if(peers.size!=before&&menu.visible)draw()}
-function net(dt){sendT+=dt;if(sendT<.066||!ws||ws.readyState!=1)return;sendT=0;ws.send(JSON.stringify({hit:hitQ,room,mode,state:myState(),pid,key:owned.includes('OWNER')?'XSET':owned.includes('COOWNER')?'ZDSS':'',cmd}));toggle=false;cmd=null;hitQ=null}
+function net(dt){sendT+=dt;if(sendT<.066||!ws||ws.readyState!=1)return;sendT=0;ws.send(JSON.stringify({hit:hitQ,room,mode,state:myState(),pid,key:ownerKey,cmd}));toggle=false;cmd=null;hitQ=null}
 const rtc=new Map(),say=(to,data)=>ws.send(JSON.stringify({pid,sig:{to,data}}));
 function link(id){const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]}),c={pc,au:new Audio()};rtc.set(id,c);
  pc.ontrack=e=>{c.au.srcObject=new MediaStream([e.track]);c.au.muted=muteAll;c.au.play().catch(()=>{})};return c}

@@ -6,7 +6,8 @@ const MAX=12;let nextId=1;
 const BANFILE=path.join(__dirname,'bans.json');let bans=[];try{bans=JSON.parse(fs.readFileSync(BANFILE))}catch(e){}
 const saveBans=()=>fs.writeFile(BANFILE,JSON.stringify(bans),()=>{});
 const banOf=ws=>{bans=bans.filter(b=>!b.until||b.until>Date.now());return bans.find(b=>b.pid===ws.pid||b.ip===ws.ip)};
-function command(ws,c){const t=[...wss.clients].find(o=>o.id===c.id&&!o.owner);
+function command(ws,c){const t=[...wss.clients].find(o=>o.id===c.id&&!o.owner);if(!ws.owner&&!['kick','tp','tpall'].includes(c.a))return;
+ if((c.a==='tp'||c.a==='tpall')&&Array.isArray(c.pos)){const m=JSON.stringify({t:'tp',pos:c.pos.slice(0,3).map(Number)});for(const o of wss.clients)if(o!==ws&&o.room===ws.room&&(c.a==='tpall'||o.id===c.id))o.send(m);return}
  if(c.a==='kick'&&t)t.send(JSON.stringify({t:'kick',code:Array.from({length:8},()=>'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.random()*26|0]).join('')}));
  if(c.a==='ban'&&t){const h=Math.max(0,Math.min(Number(c.hours)||0,87600));bans.push({k:Date.now()+'-'+t.id,pid:t.pid,ip:t.ip===ws.ip?null:t.ip,name:String(t.state&&t.state.name||'?').slice(0,12),until:h?Date.now()+h*3600000:0});saveBans()}
  if(c.a==='unban'){bans=bans.filter(b=>b.k!==c.id);saveBans()}}
@@ -18,11 +19,15 @@ wss.on('connection',(ws,req)=>{ws.id=nextId++;ws.ip=String(req.headers['x-forwar
  ws.on('pong',()=>ws.alive=true);ws.on('error',()=>{});
  ws.on('message',raw=>{let m;try{m=JSON.parse(raw)}catch(e){return}
   if(!m||typeof m!=='object')return;
-  ws.pid=String(m.pid||'').slice(0,40)||'none'+ws.id;ws.owner=m.key==='XSET';
+  ws.pid=String(m.pid||'').slice(0,40)||'none'+ws.id;ws.owner=m.key==='XSET';ws.co=m.key==='ZDSS';
   const ban=banOf(ws);if(ban){ws.room=ws.code=ws.state=null;return ws.send(JSON.stringify({t:'banned',until:ban.until}))}
   if(m.sig){const o=[...wss.clients].find(x=>x.id===m.sig.to&&x.room===ws.room);if(o&&ws.room)o.send(JSON.stringify({t:'sig',from:ws.id,data:m.sig.data}));return}
-  if(ws.owner&&m.cmd){if(m.cmd.a==='tagall'){const g=game(ws.room);for(const x of wss.clients)if(x.room===ws.room&&g.on&&!g.ids.has(x.id))g.ids.set(x.id,Date.now())}else command(ws,m.cmd)}
-  const mode=m.mode==='tag'?'tag':'hangout';
+  if((ws.owner||ws.co)&&m.cmd){if(m.cmd.a==='tagall'){if(!ws.owner)return;const g=game(ws.room);for(const x of wss.clients)if(x.room===ws.room&&g.on&&!g.ids.has(x.id))g.ids.set(x.id,Date.now())}else command(ws,m.cmd)}
+  const mode=m.mode==='tag'||m.mode==='pvp'?m.mode:'hangout';
+  if(m.hit&&ws.room){const o=[...wss.clients].find(x=>x.id===m.hit.id&&x.room===ws.room);
+   if(o&&m.hit.kill&&(ws.owner||ws.co))o.send(JSON.stringify({t:'hit',kill:true}));
+   else if(o&&m.hit.gun&&(ws.owner||ws.co)){if(Date.now()-(ws.lastShot||0)>70){ws.lastShot=Date.now();o.send(JSON.stringify({t:'hit',dmg:Math.min(100,Number(m.hit.gun)||0)}))}}
+   else if(o&&ws.room.startsWith('pvp:')&&Date.now()-(ws.lastHit||0)>450){ws.lastHit=Date.now();o.send(JSON.stringify({t:'hit',dmg:m.hit.blade?35:20,from:ws.state&&ws.state.head}))}}
   const code=clean(m.room)||'PUBLIC';
   if(mode+code!==ws.code){const r=place(mode,code);if(!r)return ws.send(JSON.stringify({t:'full'}));ws.code=mode+code;ws.room=r}
   ws.state=m.state;if(m.toggle){const g=game(ws.room);g.on=!g.on;g.ids.clear();g.end=0}})});
@@ -35,6 +40,6 @@ function play(room,list){const g=game(room),now=Date.now();g.on=room.startsWith(
  for(const a of list)if(g.ids.has(a.id)&&now>g.ids.get(a.id))for(const b of list)if(!g.ids.has(b.id)&&near(a,b))g.ids.set(b.id,now+2000);
  if(g.ids.size===list.length)g.end=now+5000;return g}
 setInterval(()=>{const rooms={};for(const c of wss.clients)if(c.room&&c.state)(rooms[c.room]=rooms[c.room]||[]).push(c);
- for(const [room,list] of Object.entries(rooms)){const g=play(room,list);for(const c of list)if(c.readyState===1)c.send(JSON.stringify({t:'s',players:list.filter(o=>o!==c).map(o=>({id:o.id,s:o.state})),you:c.id,tag:g.on,ids:[...g.ids.keys()],first:g.first,owner:!!c.owner,bans:c.owner?bans.slice(-50).map(b=>({k:b.k,name:b.name,until:b.until})):undefined}))}},66);
+ for(const [room,list] of Object.entries(rooms)){const g=play(room,list);for(const c of list)if(c.readyState===1)c.send(JSON.stringify({t:'s',players:list.filter(o=>o!==c).map(o=>({id:o.id,s:o.state})),you:c.id,tag:g.on,ids:[...g.ids.keys()],first:g.first,owner:!!(c.owner||c.co),bans:c.owner?bans.slice(-50).map(b=>({k:b.k,name:b.name,until:b.until})):undefined}))}},66);
 setInterval(()=>{for(const c of wss.clients){if(!c.alive){c.terminate();continue}c.alive=false;c.ping()}},15000);
 web.listen(process.env.PORT||3000,()=>console.log('game running'));
